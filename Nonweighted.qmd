@@ -1,3 +1,4 @@
+
 ---
 title: "Preliminary Results"
 format: 
@@ -9,9 +10,8 @@ execute:
   warning: false
 ---
 
-
-
 ```{r}
+library(corrr)
 library(tesseract)
 library(pdftools)
 library("quanteda.textmodels")
@@ -26,6 +26,7 @@ library(quanteda.textmodels)
 library(skmeans)
 library(randomForest)
 ```
+
 ```{r}
 pdfkyrgyz = pdftools::pdf_text("D:\\Нова папка\\pdfs\\74-1.pdf")
 pdfCIS2011 = pdftools::pdf_text("D:\\Нова папка\\pdfs\\Stpetersburg.pdf")
@@ -45,6 +46,8 @@ pdfKazakh     <- pdf_text("D:\\Нова папка\\pdfs\\FTA Ukraine - Kazakhst
 pdfTajik      <- pdf_text("D:\\Нова папка\\pdfs\\FTA Ukraine - Tajikistan_ToA.pdf")
 pdfUzbek      <- pdf_text("D:\\Нова папка\\pdfs\\FTA Ukraine - Uzbekistan_ToA.pdf")
 pdfUK = pdf_text("D:\\Нова папка\\pdfs\\CS_Ukraine_1.2020_UK_Ukraine_Political_Free_Trade_Strat_Partner_Agreement.pdf")
+pdfTurkey = pdf_text("D:\\Нова папка\\pdfs\\Turkey_Agreement_31_01_2022.pdf")
+pdfUAE = pdf_text("D:\\Нова папка\\pdfs\\ukraine-united-arab-emirates-cepa-2025.pdf")
 ```
 
 ```{r}
@@ -56,14 +59,21 @@ fta_corpus <- tibble(
   agreement = c("Kyrgyzstan", "CIS_2011", "FTA_1994", "Georgia", "Armenia", 
                 "Montenegro", "Macedonia", "EU", "Israel", "Canada", 
                 "Moldova", "Azerbaijan", "Belarus", "Kazakhstan", "Tajikistan", 
-                "Uzbekistan", "UK"),
+                "Uzbekistan", "UK","Turkey","UAE"),
+     year_signed = c(1995, 2011, 1994, 1995, 1994, 
+                  2011, 2001, 2014, 2019, 2023, 
+                  2003, 1995, 1992, 1994, 2001, 
+                  1994, 2020,2022,2025),
+   non_post_soviet = c(0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,1,1,1),
+   bilateral= c(1,0,0,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1),                            
   text = list(pdfkyrgyz, pdfCIS2011, pdfFTA1994, pdfGeorgia, pdfArmenia, 
               pdfMontenegro, pdfMacedonia, pdfEU, pdfIsrael, pdfCanada, 
               pdfMoldova, pdfAzerbaijan, pdfBelarus, pdfKazakh, pdfTajik, 
-              pdfUzbek, pdfUK)
-)
-```
-```{r}
+              pdfUzbek, pdfUK,pdfTurkey,pdfUAE)
+) |> mutate(postwar = ifelse(year_signed >= 2014, 1, 0))
+#```
+
+#```{r}
 library(quanteda)
 library(dplyr)
 
@@ -76,31 +86,32 @@ my_corpus <- corpus(fta_corpus_flat, text_field = "text")
 
 # Check it
 summary(my_corpus)
-```
-
-```{r}
 docnames(my_corpus) <- my_corpus$agreement
- textk = my_corpus
-tokk =  tokens(textk,remove_punct=TRUE,remove_symbols = TRUE, remove_numbers = TRUE)
-toks_stopk = tokens_remove(tokk,c(stopwords::stopwords("english"),"the","of",",","and","‘","contracting","shall","parties","or",".",":","-",";","ofthe",")","party","treaty",",","accordance","paragraph","provisions","agreement","country","sides","article","chapter","Annex","appendix","party","Appendix","shall")) 
-twdfmk <- dfm(toks_stopk) |> dfm_trim(min_docfreq = 3) 
-western = c(0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,1)
-
+saveRDS(my_corpus,file="D:\\Нова папка\\my_corpus.rds")
+saveRDS(fta_corpus,file="D:\\Нова папка\\fta_corpus.rds")
 ```
+``` {r}
+textk = readRDS(file="D:\\Нова папка\\my_corpus.rds")
+fta_corpus = readRDS(file="D:\\Нова папка\\fta_corpus.rds")
+tokk =  tokens(textk,remove_punct=TRUE,remove_symbols = TRUE, remove_numbers = TRUE) |> tokens_tolower()
+toks_stopk = tokens_remove(tokk,c(stopwords::stopwords("english"),"the","of",",","and","‘","contracting","shall","parties","or",".",":","-",";","ofthe",")","party","treaty",",","accordance","paragraph","provisions","agreement","country","sides","article","chapter","Annex","appendix","party","Appendix","shall","Kyrgyzstan", "CIS_2011", "FTA_1994", "Georgia", "Armenia", 
+                "Montenegro", "Macedonia", "EU", "Israel", "Canada", 
+                "Moldova", "Azerbaijan", "Belarus", "Kazakhstan", "Tajikistan", 
+                "Uzbekistan", "UK","Ukraine","european","turkey","UAE","arab","emirates")) |>  tokens_ngrams(n=2:3)
+twdfmk <- dfm(toks_stopk) |> dfm_trim(min_docfreq = 5) |> dfm_trim(max_docfreq = 0.8, docfreq_type = "prop") 
+non_post_soviet = c(0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,1,1,1)
+postwar = c(0,0,0,0,0,0,0,1,1,1,0,0,0,0,0,0,1,1,1)
+category = c(1,1,1,1,1,2,2,3,3,3,1,1,1,1,1,1,3,3,3)
+```
+
 ```{r}
 set.seed(123)
-clusthier = twdfmk |> dist(method = "canberra") |>  hclust()
-plot(clusthier)
-clmod=skmeans(as.matrix(twdfmk),k = 4)
-clred = t(as.data.frame(clmod$prototypes))
-clmod$cluster
-forestngram = randomForest(x=as.matrix(twdfmk),y=factor(western),ntree=1000)
-nbngram = textmodel_nb(twdfmk,western)
-svmngram = textmodel_svmlin(twdfmk,western)
+forestngram = randomForest(x=as.matrix(twdfmk),y=factor(category))
+nbngram = textmodel_nb(twdfmk,category)
+svmngram = textmodel_svmlin(twdfmk,non_post_soviet)
+
 
 ```
-
-
 
 ```{r}
 library(randomForest)
@@ -111,151 +122,7 @@ library(quanteda.textmodels)
 n <- nrow(twdfmk)
 
 # Ensure the target variable is a factor
-y <- factor(western)
-
-# Vectors to store the predicted classes for each model
-pred_rf  <- character(n)
-pred_nb  <- character(n)
-pred_svm <- character(n)
-
-# Start LOOCV loop
-cat("Running LOOCV loop across", n, "documents...\n")
-for (i in 1:n) {
-  # Training indices (all except i) and testing index (just i)
-  train_idx <- -i
-  test_idx <- i
-  
-  # 1. Random Forest
-  # randomForest expects a standard matrix/data.frame; drop=FALSE keeps it 2D
-  rf_model <- randomForest(
-    x = as.matrix(twdfmk[train_idx, ]), 
-    y = y[train_idx], 
-    ntree = 1000
-  )
-  pred_rf[i] <- as.character(predict(rf_model, newdata = as.matrix(twdfmk[test_idx, , drop = FALSE])))
-  
-  # 2. Naive Bayes (quanteda.textmodels)
-  nb_model <- textmodel_nb(twdfmk[train_idx, ], y[train_idx])
-  pred_nb[i] <- as.character(predict(nb_model, newdata = twdfmk[test_idx, ], type = "class"))
-  
-  # 3. Linear SVM (quanteda.textmodels)
-  svm_model <- textmodel_svmlin(twdfmk[train_idx, ], y[train_idx])
-  pred_svm[i] <- as.character(predict(svm_model, newdata = twdfmk[test_idx, ]))
-}
-
-# --- Evaluation (Accuracy) ---
-actual <- as.character(y)
-acc_rf  <- mean(pred_rf == actual)
-acc_nb  <- mean(pred_nb == actual)
-acc_svm <- mean(pred_svm == actual)
-
-cat("\n--- LOOCV Accuracies ---\n")
-cat(sprintf("Random Forest: %.2f%%\n", acc_rf * 100))
-cat(sprintf("Naive Bayes:   %.2f%%\n", acc_nb * 100))
-cat(sprintf("Linear SVM:    %.2f%%\n", acc_svm * 100))
-```
-
-```{r}
-toks_stopk = tokens_remove(tokk,c(stopwords::stopwords("english"),"the","of",",","and","‘","contracting","shall","parties","or",".",":","-",";","ofthe",")","party","treaty",",","accordance","paragraph","provisions","agreement","country","sides","article","chapter","Annex","appendix","party","Appendix","shall")) |> tokens_ngrams(n=2L)
-twdfmk <- dfm(toks_stopk) |> dfm_trim(min_docfreq = 3)
-western = c(0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,1)
-
-```
-```{r}
-set.seed(123)
-clusthier = twdfmk |> dist(method = "canberra") |>  hclust()
-plot(clusthier)
-clmod=skmeans(as.matrix(twdfmk),k = 4)
-clred = t(as.data.frame(clmod$prototypes))
-clmod$cluster
-forestngram = randomForest(x=as.matrix(twdfmk),y=factor(western),ntree=1000)
-nbngram = textmodel_nb(twdfmk,western)
-svmngram = textmodel_svmlin(twdfmk,western)
-
-```
-
-
-
-```{r}
-library(randomForest)
-library(quanteda)
-library(quanteda.textmodels)
-# LLM generated LOOCV code # 
-# Total number of documents
-n <- nrow(twdfmk)
-
-# Ensure the target variable is a factor
-y <- factor(western)
-
-# Vectors to store the predicted classes for each model
-pred_rf  <- character(n)
-pred_nb  <- character(n)
-pred_svm <- character(n)
-
-# Start LOOCV loop
-cat("Running LOOCV loop across", n, "documents...\n")
-for (i in 1:n) {
-  # Training indices (all except i) and testing index (just i)
-  train_idx <- -i
-  test_idx <- i
-  
-  # 1. Random Forest
-  # randomForest expects a standard matrix/data.frame; drop=FALSE keeps it 2D
-  rf_model <- randomForest(
-    x = as.matrix(twdfmk[train_idx, ]), 
-    y = y[train_idx], 
-    ntree = 1000
-  )
-  pred_rf[i] <- as.character(predict(rf_model, newdata = as.matrix(twdfmk[test_idx, , drop = FALSE])))
-  
-  # 2. Naive Bayes (quanteda.textmodels)
-  nb_model <- textmodel_nb(twdfmk[train_idx, ], y[train_idx])
-  pred_nb[i] <- as.character(predict(nb_model, newdata = twdfmk[test_idx, ], type = "class"))
-  
-  # 3. Linear SVM (quanteda.textmodels)
-  svm_model <- textmodel_svmlin(twdfmk[train_idx, ], y[train_idx])
-  pred_svm[i] <- as.character(predict(svm_model, newdata = twdfmk[test_idx, ]))
-}
-
-# --- Evaluation (Accuracy) ---
-actual <- as.character(y)
-acc_rf  <- mean(pred_rf == actual)
-acc_nb  <- mean(pred_nb == actual)
-acc_svm <- mean(pred_svm == actual)
-
-cat("\n--- LOOCV Accuracies ---\n")
-cat(sprintf("Random Forest: %.2f%%\n", acc_rf * 100))
-cat(sprintf("Naive Bayes:   %.2f%%\n", acc_nb * 100))
-cat(sprintf("Linear SVM:    %.2f%%\n", acc_svm * 100))
-```
-
-```{r}
-toks_stopk = tokens_remove(tokk,c(stopwords::stopwords("english"),"the","of",",","and","‘","contracting","shall","parties","or",".",":","-",";","ofthe",")","party","treaty",",","accordance","paragraph","provisions","agreement","country","sides","article","chapter","Annex","appendix","party","Appendix","shall")) |> tokens_ngrams(n=3L)
-twdfmk <- dfm(toks_stopk) |> dfm_trim(min_docfreq = 3) 
-western = c(0,0,0,0,0,1,1,1,1,1,0,0,0,0,0,0,1)
-
-```
-```{r}
-set.seed(123)
-forestngram = randomForest(x=as.matrix(twdfmk),y=factor(western),ntree=1000)
-nbngram = textmodel_nb(twdfmk,western)
-svmngram = textmodel_svmlin(twdfmk,western)
-
-
-```
-
-
-
-```{r}
-library(randomForest)
-library(quanteda)
-library(quanteda.textmodels)
-# LLM generated LOOCV code # 
-# Total number of documents
-n <- nrow(twdfmk)
-
-# Ensure the target variable is a factor
-y <- factor(western)
+y <- factor(non_post_soviet)
 
 # Vectors to store the predicted classes for each model
 pred_rf  <- character(n)
@@ -299,17 +166,64 @@ cat(sprintf("Naive Bayes:   %.2f%%\n", acc_nb * 100))
 cat(sprintf("Linear SVM:    %.2f%%\n", acc_svm * 100))
 ```
 ```{r}
-set.seed(123)
-clusthier = twdfmk |> dist(method = "canberra") |>  hclust()
-plot(clusthier)
-clmod=skmeans(as.matrix(twdfmk),k = 4)
-clred = as.data.frame(t(clmod$prototypes))
-clmod$cluster
-clred |>
-  arrange(desc(`4`)) |> head(15)
-clred |>
-  arrange(desc(`1`)) |> head(15)
+library(randomForest)
+library(quanteda)
+library(quanteda.textmodels)
+# LLM generated LOOCV code # 
+# Total number of documents
+n <- nrow(twdfmk)
+
+# Ensure the target variable is a factor
+y <- factor(category)
+
+# Vectors to store the predicted classes for each model
+pred_rf  <- character(n)
+pred_nb  <- character(n)
+
+# Start LOOCV loop
+cat("Running LOOCV loop across", n, "documents...\n")
+for (i in 1:n) {
+  # Training indices (all except i) and testing index (just i)
+  train_idx <- -i
+  test_idx <- i
+  
+  # 1. Random Forest
+  # randomForest expects a standard matrix/data.frame; drop=FALSE keeps it 2D
+  rf_model <- randomForest(
+    x = as.matrix(twdfmk[train_idx, ]), 
+    y = y[train_idx], 
+    ntree = 1000
+  )
+  pred_rf[i] <- as.character(predict(rf_model, newdata = as.matrix(twdfmk[test_idx, , drop = FALSE])))
+  
+  # 2. Naive Bayes (quanteda.textmodels)
+  nb_model <- textmodel_nb(twdfmk[train_idx, ], y[train_idx])
+  pred_nb[i] <- as.character(predict(nb_model, newdata = twdfmk[test_idx, ], type = "class"))
+}
+
+# --- Evaluation (Accuracy) ---
+actual <- as.character(y)
+acc_rf  <- mean(pred_rf == actual)
+acc_nb  <- mean(pred_nb == actual)
+
+cat("\n--- LOOCV Accuracies ---\n")
+cat(sprintf("Random Forest: %.2f%%\n", acc_rf * 100))
+cat(sprintf("Naive Bayes:   %.2f%%\n", acc_nb * 100))
 ```
+
+```{r}
+set.seed(123)
+#clusthier = twdfmk |> dist(method = "canberra") |>  hclust()
+#plot(clusthier)
+#clmod=skmeans(as.matrix(twdfmk),k = 4)
+#clred = as.data.frame(t(clmod$prototypes))
+#clmod$cluster
+#clred |>
+  #arrange(desc(`4`)) |> head(15)
+#clred |>
+  #arrange(desc(`1`)) |> head(15)
+```
+
 ```{r}
 varImpPlot(forestngram)
 nbresults = as.data.frame(t(nbngram$param))
@@ -323,9 +237,59 @@ least_indicative_of_west = filter(nbresults,relative_loglikelihood1 <= -2)
   rownames_to_column(var = "feature") |> 
    arrange(relative_loglikelihood1) |> select(feature,relative_loglikelihood1) |> head(40)
 ```
+
 ```{r}
-library(seededlda)
-topicmod = textmodel_lda(twdfmk,k=10)
-topics(topicmod)
-seededlda::terms(topicmod)
+
+#set.seed(123)
+#library(seededlda)
+#topicmod = textmodel_lda(twdfmk,k=8)
+#topics(topicmod)
+#seededlda::terms(topicmod)
+#round(topicmod$theta,4)
+```
+
+```{r}
+library(readr)
+library(quanteda.sentiment)
+# Load Economic_Lexicon data
+Economic_Lexicon <- read_csv("c:/Users/User/Downloads/Economic_Lexicon.csv")
+
+econ_dict <- Economic_Lexicon %>%
+  select(word = token) %>%
+  mutate(sentiment = "economic") %>%
+  as.dictionary(format = "tidytext")
+valence(econ_dict) <- list(
+  economic = setNames(Economic_Lexicon$sentiment, Economic_Lexicon$token)
+)
+scores <- textstat_valence(textk, dictionary = econ_dict)
+sent = data.frame(fta_corpus$year_signed,scores$sentiment,textstat_lexdiv(twdfmk),textstat_readability(textk))
+ggplot(sent,aes(x=fta_corpus.year_signed,y=scores.sentiment,colour=factor(non_post_soviet)))+stat_summary(fun=mean)+stat_summary(geom="line")+geom_jitter()
+ggplot(sent,aes(x=fta_corpus.year_signed,y=TTR))+stat_summary(fun=mean)+stat_summary(geom="line")+geom_jitter()
+ggplot(sent,aes(x=fta_corpus.year_signed,y=Flesch))+stat_summary(fun=mean)+stat_summary(geom="line")+geom_jitter()
+```
+
+```{r}
+set.seed(123)
+library(stm)
+stm_inp = convert(twdfmk,to="stm")
+stm_mod = stm(stm_inp$documents,stm_inp$vocab,K=10,prevalence= ~ s(year_signed)+bilateral,content = ~ non_post_soviet,data = stm_inp$meta,seed=123)
+plot(stm_mod)
+#stm_mod = stm(stm_inp$documents,stm_inp$vocab,K=8,data = stm_inp$meta,seed=123)
+stm_inp$meta$post2014 <- ifelse(stm_inp$meta$year_signed >= 2014, 1, 0)
+effect_estimates <- estimateEffect(1:8 ~ year_signed*postwar+non_post_soviet+bilateral, stm_mod, meta = stm_inp$meta)
+summary(effect_estimates)
+plot.STM(stm_mod,type = "labels")
+plot.STM(stm_mod,type = "perspectives",topics = 6)
+plot.STM(stm_mod,type = "perspectives",topics = 9)
+plot.STM(stm_mod,type = "perspectives",topics = 5)
+plot(stm_mod,type = "perspectives",topics=2)
+plot(effect_estimates,covariate = "year_signed",topics=2,method = "continuous")
+plot(effect_estimates,covariate = "year_signed",topics=6,method = "continuous")
+plot(effect_estimates,covariate = "year_signed",topics=9,method = "continuous")
+  
+```
+
+```{r}
+stm_mod_ksearch = searchK(stm_inp$documents,stm_inp$vocab,data = stm_inp$meta,seed=123,K=c(3,5,8,10,13,15,17,20))
+stm_mod_ksearch
 ```
